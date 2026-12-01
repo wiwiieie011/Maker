@@ -6,8 +6,6 @@ import (
 	"os"
 	"strconv"
 	"time"
-
-	"github.com/joho/godotenv"
 )
 
 // Config — весь конфиг приложения, собранный из переменных окружения.
@@ -28,15 +26,10 @@ type Config struct {
 
 // Load читает .env (если есть) и валидирует обязательные поля.
 func Load() *Config {
-	// .env опционален: в docker/prod переменные могут прийти напрямую.
-	if err := godotenv.Load(); err != nil {
-		log.Println("ℹ️  .env не найден, используются переменные окружения и дефолты")
-	}
-
 	cfg := &Config{
 		Port:       getEnv("PORT", "8080"),
 		GinMode:    getEnv("GIN_MODE", "debug"),
-		DBDSN: getEnv("DB_DSN", "host=localhost user=chaos password=chaos dbname=chaos_trainer port=5433 sslmode=disable TimeZone=UTC"),
+		DBDSN:      getEnv("DB_DSN", "host=localhost user=chaos password=chaos dbname=chaos_trainer port=5433 sslmode=disable TimeZone=UTC"),
 		RedisAddr:  getEnv("REDIS_ADDR", "localhost:6379"),
 		RedisPass:  getEnv("REDIS_PASSWORD", ""),
 		RedisDB:    getEnvInt("REDIS_DB", 0),

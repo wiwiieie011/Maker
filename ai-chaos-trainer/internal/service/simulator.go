@@ -96,7 +96,11 @@ func (s *Simulator) RequestExtraLogs(ctx context.Context, sessionID string) (*mo
 }
 
 // AskMentor — вопрос ИИ-напарнику.
-func (s *Simulator) AskMentor(ctx context.Context, sessionID, userMessage string) (*models.HintResponse, error) {
+func (s *Simulator) AskMentor(
+	ctx context.Context,
+	sessionID string,
+	request models.HintRequest,
+) (*models.HintResponse, error) {
 	sess, err := s.redis.Get(ctx, sessionID)
 	if err != nil || sess == nil {
 		return nil, errors.New("сессия не найдена или истекла")
@@ -107,27 +111,52 @@ func (s *Simulator) AskMentor(ctx context.Context, sessionID, userMessage string
 		return nil, errors.New("сценарий не найден")
 	}
 
-	// История: добавляем user-сообщение.
-	sess.ChatHistory = append(sess.ChatHistory, models.ChatMessage{Role: "user", Content: userMessage})
+	// Сохраняем вопрос пользователя в истории.
+	sess.ChatHistory = append(sess.ChatHistory, models.ChatMessage{
+		Role:    "user",
+		Content: request.Message,
+	})
 
-	logs := append([]string{}, sc.InitialLogs...)
-	if sess.ExtraLogsUnlocked {
-		logs = append(logs, sc.HiddenLogs...)
+	logs := append([]string{}, request.Logs...)
+	if len(logs) == 0 {
+		logs = append(logs, sc.InitialLogs...)
+		if sess.ExtraLogsUnlocked {
+			logs = append(logs, sc.HiddenLogs...)
+		}
+	}
+	if len(logs) > 200 {
+		logs = logs[len(logs)-200:]
+	}
+	if len(request.EditorCode) > 20000 {
+		request.EditorCode = request.EditorCode[:20000]
+	}
+	request.Metrics.Status = strings.TrimSpace(request.Metrics.Status)
+	if len(request.Metrics.Status) > 32 {
+		request.Metrics.Status = request.Metrics.Status[:32]
 	}
 
-	// Таймаут LLM-запроса независимо от HTTP-таймаута — на всякий.
 	llmCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	reply, err := s.llm.MentorReply(llmCtx, sess.ChatHistory, sc, logs)
+	reply, err := s.llm.MentorReply(llmCtx, sess.ChatHistory, sc, logs, request.EditorCode, request.Metrics, sess.Health)
 	if err != nil {
 		log.Printf("mentor err: %v", err)
-		reply = "Напарник сейчас недоступен. Попробуй проанализировать самый частый ERROR в логах."
+		reply = fmt.Sprintf(
+			"KotAn сейчас недоступен, поэтому не могу разобрать вопрос автоматически. Текущие показатели: статус %s, CPU %.1f%%, latency %.1f ms, health %d%%. Сопоставь их с логами и кодом: какой симптом лучше всего указывает на первопричину?",
+			request.Metrics.Status, request.Metrics.CPU, request.Metrics.Latency, sess.Health,
+		)
+		sess.ChatHistory = append(sess.ChatHistory, models.ChatMessage{Role: "assistant", Content: reply})
+		if saveErr := s.redis.Update(ctx, sessionID, sess); saveErr != nil {
+			return nil, fmt.Errorf("не удалось сохранить историю чата: %w", saveErr)
+		}
+		return &models.HintResponse{Reply: reply, HintsUsed: sess.HintsUsed, NewHealth: sess.Health}, nil
 	}
 
-	sess.ChatHistory = append(sess.ChatHistory, models.ChatMessage{Role: "assistant", Content: reply})
+	sess.ChatHistory = append(sess.ChatHistory, models.ChatMessage{
+		Role:    "assistant",
+		Content: reply,
+	})
 	sess.HintsUsed++
-	// Каждая подсказка — минус 5% здоровья (по ТЗ только «время и неверные попытки», но мы добавим чуть-чуть).
 	sess.Health = ApplyDamage(sess.Health, HintPenalty)
 
 	if err := s.redis.Update(ctx, sessionID, sess); err != nil {
@@ -304,5 +333,3 @@ func buildLessons(sc *models.Scenario) []string {
 		}
 	}
 }
-
-

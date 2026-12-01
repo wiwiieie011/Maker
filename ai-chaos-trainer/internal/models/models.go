@@ -113,7 +113,17 @@ type RequestLogsResponse struct {
 
 // HintRequest — тело POST /api/sessions/:id/hint.
 type HintRequest struct {
-	Message string `json:"message" binding:"required,min=1,max=2000"`
+	Message    string        `json:"message" binding:"required,min=1,max=2000"`
+	Logs       LogLines      `json:"logs"`
+	EditorCode string        `json:"editor_code"`
+	Metrics    MentorMetrics `json:"metrics"`
+}
+
+// MentorMetrics — текущие показатели, отображаемые на пульте.
+type MentorMetrics struct {
+	Status  string  `json:"status"`
+	CPU     float64 `json:"cpu"`
+	Latency float64 `json:"latency"`
 }
 
 // HintResponse — ответ ментора.

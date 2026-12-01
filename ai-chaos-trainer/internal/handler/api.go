@@ -112,7 +112,7 @@ func (a *API) hint(c *gin.Context) {
 		fail(c, http.StatusBadRequest, "некорректный запрос: "+err.Error())
 		return
 	}
-	resp, err := a.sim.AskMentor(c.Request.Context(), id, req.Message)
+	resp, err := a.sim.AskMentor(c.Request.Context(), id, req)
 	if err != nil {
 		fail(c, http.StatusNotFound, err.Error())
 		return

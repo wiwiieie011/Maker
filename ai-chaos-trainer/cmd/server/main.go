@@ -17,9 +17,14 @@ import (
 
 	"github.com/gin-contrib/cors"
 	"github.com/gin-gonic/gin"
+	"github.com/joho/godotenv"
 )
 
 func main() {
+	if err := godotenv.Load(); err != nil {
+		log.Printf("⚠️ .env не найден; используются системные переменные окружения: %v", err)
+	}
+
 	seedOnly := flag.Bool("seed", false, "Только сидирование сценариев и выход")
 	flag.Parse()
 

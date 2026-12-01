@@ -454,7 +454,16 @@ async function askMentor(message) {
   try {
     const data = await api(`/api/sessions/${state.session.id}/hint`, {
       method: 'POST',
-      body: { message },
+      body: {
+        message,
+        logs: Array.from($('#log-terminal').querySelectorAll('.log-line'), line => line.textContent),
+        editor_code: $('#code-editor').value,
+        metrics: {
+          status: $('#server-status').textContent,
+          cpu: Number.parseFloat($('#metric-cpu').textContent) || 0,
+          latency: Number.parseFloat($('#metric-lat').textContent) || 0,
+        },
+      },
     });
     addChatMessage('assistant', data.reply || '…');
     state.session.hintsUsed = data.hints_used ?? state.session.hintsUsed + 1;
